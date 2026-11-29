@@ -50,7 +50,7 @@ jobs:
       # well over the size budget. Pinned to a commit SHA; the action takes the
       # CLI version from `version` when it is not called by tag.
       - name: Install stellar-cli
-        uses: stellar/stellar-cli@28484880988199233a7e8e87c97cb12dac323cb3 # v25.2.0
+        uses: stellar/stellar-cli@f2a7b74175c34585f3b30a1abf42a2d41cbcc390 # v30.0.1
         with:
           version: 25.2.0
 
