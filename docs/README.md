@@ -12,6 +12,8 @@ document under `docs/`, add a link to it here.
 - [Adding translations](i18n.md): how to add interface strings and languages.
 - [Testing](../TESTING.md): what CI runs and how to run each test suite
   locally.
+- [Testnet quickstart](testnet-quickstart.md): step-by-step quickstart for
+  running against Stellar Testnet.
 - [Testnet troubleshooting](testnet-troubleshooting.md): every wallet,
   donation, subscription and cash-out error title, with testnet causes and
   fixes, plus an FAQ.
@@ -21,6 +23,8 @@ document under `docs/`, add a link to it here.
   demo.
 - [Architecture overview](architecture.md): components, data flow and how the
   frontend, backend and contracts fit together.
+- [SupportMe architecture summary](arch.md): concise three-layer architecture
+  overview.
 
 ## Backend & API
 
@@ -53,6 +57,8 @@ document under `docs/`, add a link to it here.
   executor key issues.
 - [Production database backups](database-backups.md): the Railway
   PostgreSQL backup policy and how to verify backups.
+- [Testnet reset runbook](testnet-reset-runbook.md): recovery checklist when
+  Stellar SDF resets the testnet.
 - [Local anchor platform](../anchor/README.md): running the self-hosted
   SEP-24 test anchor for the cash-out flow.
 
@@ -64,6 +70,7 @@ document under `docs/`, add a link to it here.
 - [Onboarding flow for new creators](design/onboarding-flow.md)
 - [Custom profile themes](design/profile-themes.md)
 - [WCAG 2.1 AA accessibility audit](accessibility-audit.md)
+- [WCAG 2.1 AA accessibility remediation report](access.md)
 
 ## Security
 
