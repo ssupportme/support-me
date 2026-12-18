@@ -1034,6 +1034,17 @@ Export all user data (GDPR compliance).
 
 **Auth Required:** Yes
 
+**Rate limit:** 5 requests per hour per user. Once the limit is hit the endpoint returns `429 Too Many Requests` with a `Retry-After` header holding the number of seconds until the next export is allowed:
+
+```json
+{
+  "error": "Too many export requests, please try again later",
+  "code": "TOO_MANY_REQUESTS"
+}
+```
+
+**Streaming:** the export is streamed to the client as chunked JSON (`Content-Type: application/json; charset=utf-8`, `Content-Disposition: attachment; filename="supportme-export-YYYY-MM-DD.json"`) instead of being buffered in memory.
+
 **Response:**
 ```json
 {
@@ -1083,11 +1094,13 @@ Delete user account (GDPR compliance).
 **Request Body:**
 ```json
 {
-  "confirmation": "DELETE_MY_ACCOUNT"
+  "confirm": "DELETE"
 }
 ```
 
-**Response:**
+`confirm` must be exactly `DELETE` (see `deleteAccountSchema` in `backend/src/schemas/account.ts`). Any other body is rejected with `400` before the handler runs.
+
+**Response `200`:**
 ```json
 {
   "deleted": true,
@@ -1112,8 +1125,24 @@ Delete user account (GDPR compliance).
 }
 ```
 
+**Response `400` — invalid confirmation:**
+```json
+{
+  "error": "Validation failed",
+  "code": "VALIDATION_ERROR",
+  "details": [
+    {
+      "path": "confirm",
+      "message": "Type \"DELETE\" to confirm account deletion"
+    }
+  ]
+}
+```
+
+A missing `confirm` reports `"message": "Required"` at the same path. A request that still sends the old `{ "confirmation": "DELETE_MY_ACCOUNT" }` shape fails this way too, because `confirm` is absent.
+
 **Notes:**
-- Requires typed confirmation string
+- Requires `confirm` to be exactly `DELETE`
 - Anonymizes personal data while preserving on-chain references
 - Deactivates active subscriptions
 - Account can be soft-deleted only once
