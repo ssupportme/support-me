@@ -39,7 +39,7 @@ dashboard. JWTs are signed with `JWT_SECRET` and expire after 7 days.
 The wallet flow proves control of the private key for a Stellar public address;
 the address alone is not sufficient to sign in. The frontend orchestration is
 in [`AuthContext.tsx`](../frontend/context/AuthContext.tsx), wallet signing is
-wrapped by [`wallet.js`](../frontend/lib/wallet.js), and the backend endpoints
+wrapped by [`wallet.ts`](../frontend/lib/wallet.ts), and the backend endpoints
 are implemented in [`auth.ts`](../backend/src/routes/auth.ts).
 
 ### End-to-end flow

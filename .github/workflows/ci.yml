@@ -22,6 +22,20 @@ jobs:
       - name: Compare shared contract IDs across frontend/.env.example and backend/.env.example
         run: node scripts/check-env-example-drift.js
 
+  markdown-links:
+    name: Markdown links
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install lychee
+        uses: taiki-e/install-action@v2
+        with:
+          tool: lychee
+      - name: Check documentation links
+        run: |
+          find README.md CONTRIBUTING.md TESTING.md docs -type f -name '*.md' -print0 | xargs -0 lychee --offline --no-progress
+
   contracts:
     name: Contracts (Rust/Soroban)
     runs-on: ubuntu-latest
