@@ -1078,12 +1078,16 @@ Export all user data (GDPR compliance).
 
 Delete user account (GDPR compliance).
 
-**Auth Required:** Yes
+**Auth Required:** Yes (recent authentication within 5 minutes, or a fresh wallet challenge signature)
+
+**Rate Limit:** 5 requests per hour per user (`429 TOO_MANY_REQUESTS` with `Retry-After`)
 
 **Request Body:**
 ```json
 {
-  "confirmation": "DELETE_MY_ACCOUNT"
+  "confirm": "DELETE",
+  "challengeId": "optional-challenge-id-for-wallet-reauth",
+  "signedMessage": "optional-base64-signature-for-wallet-reauth"
 }
 ```
 
@@ -1113,7 +1117,9 @@ Delete user account (GDPR compliance).
 ```
 
 **Notes:**
-- Requires typed confirmation string
+- Requires exact confirmation string `"DELETE"`
+- Rejects sessions older than 5 minutes with `401 REAUTH_REQUIRED` unless a fresh single-use `/api/auth/challenge` signature is provided for a wallet account
+- Per-user rate limiter (5 requests/hour) returns `429` with `Retry-After`
 - Anonymizes personal data while preserving on-chain references
 - Deactivates active subscriptions
 - Account can be soft-deleted only once

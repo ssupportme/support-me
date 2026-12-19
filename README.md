@@ -603,7 +603,7 @@ cargo test --workspace
 cd backend
 npm test
 
-# Backend Postgres integration tests (requires a reachable DATABASE_URL, migrations applied)
+# Backend Postgres integration tests (requires a local TEST_DATABASE_URL or DATABASE_URL)
 npm run test:integration
 
 # Frontend unit tests (Vitest + React Testing Library)
