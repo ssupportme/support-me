@@ -597,7 +597,8 @@ it rather than recording an unverifiable donation (issue #258).
   verification (the event listener / subscription executor) can set
   `verified: true`, and unverified rows are excluded from the verified-only
   feed (`GET /api/donations`)
-- Triggers email notifications to both creator and supporter
+- A client report alone sends no email and does not change goal progress;
+  notifications are sent after on-chain verification by the event listener
 
 ---
 
