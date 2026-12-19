@@ -210,6 +210,39 @@ Complete Twitter/X OAuth sign-in after redirect.
 
 ---
 
+### POST /api/auth/logout
+
+Clear the auth session cookie.
+
+**Auth Required:** No
+
+**Response:**
+```json
+{
+  "message": "Logged out successfully"
+}
+```
+
+---
+
+### GET /api/auth/me
+
+Return the currently authenticated user, resolved from the `Authorization` header or the auth cookie.
+
+**Auth Required:** Yes
+
+**Response:**
+```json
+{
+  "user": {
+    "id": 1,
+    "walletAddress": "GABC...XYZ"
+  }
+}
+```
+
+---
+
 ## Creators
 
 ### GET /api/creators
@@ -284,6 +317,45 @@ Get the current user's creator profile.
   "updatedAt": "2024-01-01T00:00:00.000Z"
 }
 ```
+
+---
+
+### GET /api/creators/me/stats
+
+Aggregate donation stats for the current user's own creator profile,
+broken down per currency plus an overall total.
+
+**Auth Required:** Yes
+
+**Response:**
+```json
+{
+  "donationCount": 128,
+  "uniqueSupporters": 94,
+  "currencies": [
+    {
+      "currency": "XLM",
+      "total": 1250.5,
+      "donationCount": 100,
+      "uniqueSupporters": 80,
+      "average": 12.505,
+      "largest": 200
+    },
+    {
+      "currency": "USDC",
+      "total": 300,
+      "donationCount": 28,
+      "uniqueSupporters": 20,
+      "average": 10.71,
+      "largest": 50
+    }
+  ]
+}
+```
+
+**Notes:**
+- Only counts verified donations.
+- 404s with `NOT_FOUND` if the signed-in user has no creator profile yet.
 
 ---
 
@@ -498,6 +570,32 @@ Update a creator profile.
 - `walletAddress` may be changed to the signed-in wallet, or to another wallet only with proof of control: request a message from `POST /api/auth/challenge` for that wallet, sign it, and send the base64 signature as `walletSignature` (single use; `403` without it, `401` if invalid or expired)
 - A wallet can be linked to only one creator profile (`409` if already taken)
 - All fields are optional; only provided fields are updated
+
+---
+
+### PATCH /api/creators/:username/theme
+
+Save (or clear) the creator's public-profile theme.
+
+**Auth Required:** Yes (must be the profile owner — `403 FORBIDDEN` otherwise)
+
+**Request Body:**
+```json
+{
+  "theme": {
+    "backgroundColor": "#fdfcf7",
+    "accentColor": "#7c3aed",
+    "font": "sans",
+    "layout": "default"
+  }
+}
+```
+
+Send `"theme": null` to clear a custom theme and fall back to the visitor's
+light/dark mode default.
+
+**Response:** The updated creator object, in the same shape as
+`PUT /api/creators/:username` above.
 
 ---
 
@@ -871,6 +969,17 @@ Update a goal.
 
 ---
 
+### DELETE /api/goals/:id
+
+Delete a goal.
+
+**Auth Required:** Yes (must be the goal's creator — `403 FORBIDDEN`
+otherwise, `404 NOT_FOUND` if the goal doesn't exist)
+
+**Response:** `204 No Content`
+
+---
+
 ## Withdrawals
 
 ### GET /api/withdrawals
@@ -987,7 +1096,7 @@ View platform-wide earnings and user data.
 
 ### GET /api/admin/audit-logs
 
-View recent privileged admin actions.
+View recent privileged admin actions. `GET /api/admin/audit-log` (singular) is an alias for the same handler.
 
 **Auth Required:** Yes (Admin only)
 
@@ -1001,12 +1110,14 @@ View recent privileged admin actions.
   "items": [
     {
       "id": 1,
-      "adminUserId": 1,
+      "adminId": 1,
+      "adminWalletAddress": "G...",
       "action": "admin.overview.viewed",
       "targetType": "admin",
       "targetId": "overview",
       "before": null,
       "after": null,
+      "requestId": "req-123",
       "createdAt": "2024-01-01T00:00:00.000Z"
     }
   ],
@@ -1022,7 +1133,30 @@ View recent privileged admin actions.
 **Notes:**
 - Requires wallet in `ADMIN_WALLETS` environment variable
 - Records all privileged admin actions with before/after snapshots
+- `adminId` is nullable (an action recorded without a resolvable user still keeps `adminWalletAddress`)
 - Append-only log for audit trail
+
+---
+
+### POST /api/admin/network-resync
+
+Recover after a Stellar testnet reset: drop the stale on-chain event cursor, deactivate subscriptions that only existed on the old chain, clear the reset checkpoint, and resume the background workers (Soroban event listener, subscription executor) against the redeployed contracts.
+
+**Auth Required:** Yes (Admin only)
+
+**Response:**
+```json
+{
+  "ok": true,
+  "deactivatedSubscriptions": 3
+}
+```
+
+**Notes:**
+- Intended to run only after the contracts have been redeployed, the new contract IDs are in the env, and the backend has been restarted
+- If a background worker fails to restart (e.g. the env wasn't updated), the failure is logged but the resync still completes and clears state, so it can be retried
+- Deactivated subscriptions get a `lastError` explaining the network reset, prompting re-subscription from the creator's page
+- Recorded in the admin audit log as `admin.network.resync`
 
 ---
 
@@ -1120,72 +1254,280 @@ Delete user account (GDPR compliance).
 
 ---
 
-## Real-Time Events
+## Activity
 
-### GET /api/events
+### GET /api/activity/overview
 
-Server-Sent Events stream of on-chain donation events.
-
-**Auth Required:** No
-
-**Response:** Event stream with `donation` events
-
-**Event Format:**
-```
-event: donation
-data: {
-  "donor": "G...",
-  "creator": "G...",
-  "amount": 10.5,
-  "memo": "Great work!",
-  "timestamp": 1704067200000,
-  "txHash": "abc123...",
-  "eventId": "abc123...:0:0",
-  "currency": "XLM"
-}
-```
-
-**Notes:**
-- Use `EventSource` in frontend to subscribe
-- Sends heartbeat every 30 seconds to keep connection alive
-- Events are indexed idempotently by transaction hash, operation index, and event index
-- Frontend dashboard and profile pages use this for live updates
-
----
-
-## Health
-
-### GET /health
-
-Operational health check.
+Aggregate, platform-wide activity numbers for public display (e.g. a landing-page counter).
 
 **Auth Required:** No
 
 **Response:**
 ```json
 {
-  "status": "ok",
-  "timestamp": "2024-01-01T00:00:00.000Z",
-  "soroban": {
-    "status": "ok",
-    "endpoint": "https://soroban-testnet.stellar.org",
-    "lastCheck": "2024-01-01T00:00:00.000Z"
-  },
-  "executor": {
-    "status": "ok",
-    "lastRunAt": "2024-01-01T00:00:00.000Z",
-    "recentCharges": {
-      "success": 10,
-      "failure": 0
-    }
+  "totalSignups": 100,
+  "totalCreators": 50,
+  "earningsByCurrency": {
+    "XLM": 1234.5,
+    "USDC": 500.0
   }
 }
 ```
 
 **Notes:**
-- Checks Soroban RPC connectivity
-- Reports subscription executor health
-- Returns `unhealthy` if executor hasn't run within expected interval
+- Deliberately aggregate-only, no per-user or per-creator data (no PII)
+- Cached for 30 seconds server-side; response sets `Cache-Control: public, max-age=30`
+- Distinct from `GET /api/admin/overview`, which requires admin auth and includes per-user detail
+
+---
+
+## Webhooks
+
+### POST /api/webhooks/email/resend
+
+Receives delivery-status webhooks from Resend (email provider) and records them against the matching `EmailEvent`.
+
+**Auth Required:** No (verified via webhook signature instead)
+
+**Headers:**
+- Standard Svix/Resend webhook signature headers (`svix-id`, `svix-timestamp`, `svix-signature`), verified with the `standardwebhooks` package
+
+**Request Body:** Raw Resend webhook payload (parsed as raw bytes, not JSON, so the signature can be verified against the exact bytes sent)
+
+**Response:**
+```json
+{
+  "received": true
+}
+```
+
+**Notes:**
+- Returns `503 SERVICE_UNAVAILABLE` if `RESEND_WEBHOOK_SECRET` is not configured
+- Returns `401` if the signature doesn't verify
+- Handles `email.delivered`, `email.bounced`, and `email.complained` event types
+- Mounted ahead of the global JSON body parser so the raw body is available for signature verification
+
+---
+
+## SEO
+
+### GET /sitemap.xml
+
+Sitemap index/first page for search engine crawlers.
+
+**Auth Required:** No
+
+**Response:** `application/xml`, cached server-side for 10 minutes
+
+---
+
+### GET /sitemap-:page.xml
+
+Paginated sitemap pages (1-indexed), each listing up to 10,000 URLs.
+
+**Auth Required:** No
+
+**Response:** `application/xml`, cached server-side for 10 minutes
+
+---
+
+### GET /robots.txt
+
+Static robots policy.
+
+**Auth Required:** No
+
+**Response:** `text/plain`
+
+**Notes:**
+- Disallows `/app`, `/dashboard`, `/settings`, `/auth`, `/admin`, `/api/`
+- Allows `/`, `/discover`, `/activity`
+
+---
+
+## Real-Time Events
+
+### GET /api/events
+
+Server-Sent Events stream of on-chain contract events: `donation`,
+`subscription_created`, `subscription_cancelled`, `goal_updated`, and
+`donation_recorded`.
+
+**Auth Required:** No. Authenticated streams (Authorization header or the
+`token` httpOnly cookie) get extra data scoped to their own wallet — see
+below.
+
+**Query Parameters:**
+- `creator` (optional): filter the stream to events for one creator's wallet
+  address. If omitted on an authenticated connection, the token's own wallet
+  address is used as the filter instead.
+
+**Rate Limiting:** 429 with `Retry-After: 30` and
+`{ "error": "...", "code": "TOO_MANY_REQUESTS" }` once either limit is hit:
+- 50 concurrent connections globally
+- 5 concurrent connections per IP
+
+**Auth and the `memo` field:** the `donation` event's `memo` is only included
+when the connection is authenticated **and** the token's wallet matches the
+`creator` filter in effect (i.e. a creator watching their own stream) —
+every other connection gets the event with `memo` stripped.
+
+**Event Formats:**
+```
+event: donation
+data: {
+  "donor": "G...",
+  "creator": "G...",
+  "token": "C...",
+  "amount": "10.5000000",
+  "memo": "Great work!",
+  "timestamp": 1704067200000,
+  "ledger": 123456,
+  "txHash": "abc123...",
+  "eventId": "abc123...:0:0",
+  "currency": "XLM",
+  "donationId": 42
+}
+```
+```
+event: subscription_created
+data: {
+  "supporter": "G...",
+  "creator": "G...",
+  "subscriptionId": 7,
+  "token": "C...",
+  "amount": "5.0000000",
+  "intervalSecs": 2592000,
+  "nextChargeAt": 1706659200000,
+  "ledger": 123456,
+  "txHash": "abc123..."
+}
+```
+```
+event: subscription_cancelled
+data: {
+  "supporter": "G...",
+  "creator": "G...",
+  "subscriptionId": 7,
+  "ledger": 123456,
+  "txHash": "abc123..."
+}
+```
+```
+event: goal_updated
+data: {
+  "creator": "G...",
+  "goalAmount": "500.0000000",
+  "updatedAt": 1704067200000,
+  "ledger": 123456,
+  "txHash": "abc123..."
+}
+```
+```
+event: donation_recorded
+data: {
+  "creator": "G...",
+  "amount": "10.5000000",
+  "totalDonations": "1250.0000000",
+  "donationCount": 48,
+  "ledger": 123456,
+  "txHash": "abc123..."
+}
+```
+
+**Notes:**
+- Use `EventSource` in frontend to subscribe (it can't set the `Authorization`
+  header — pass the cookie instead, with `withCredentials: true`).
+- Sends a `: ping\n\n` comment every 30 seconds to keep the connection alive
+  through idle-timing proxies.
+- `donation` events are indexed idempotently by transaction hash, operation
+  index, and event index (`eventId`).
+- Frontend dashboard and profile pages use this for live updates.
+
+---
+
+## Health
+
+All three routes are rate-limited per IP by a shared health-probe limiter.
+Unauthorized callers (the common case — monitors have no user session)
+always get just `{ "status": "..." }`; the full dependency breakdown is
+operator-only (see below).
+
+### GET /health/live
+
+Cheap liveness probe: never touches a dependency, just confirms the process
+is up and responding.
+
+**Auth Required:** No
+
+**Response:**
+```json
+{ "status": "ok" }
+```
+
+### GET /health
+
+Aggregate operational status across Soroban RPC, the subscription-charge
+executor, the on-chain event listener, and testnet-reset detection.
+
+**Auth Required:** No for the aggregate status. The dependency breakdown
+requires the `X-Health-Detail-Key` header to match the server's
+`HEALTH_DETAIL_SECRET` (compared with a constant-time check); with no secret
+configured, nobody — not even a correct guess — gets the detail.
+
+**Response (no/invalid `X-Health-Detail-Key`):**
+```json
+{ "status": "ok" }
+```
+
+**Response (valid `X-Health-Detail-Key`):**
+```json
+{
+  "status": "ok",
+  "timestamp": "2024-01-01T00:00:00.000Z",
+  "network": "ok",
+  "dependencies": {
+    "sorobanRpc": { "status": "ok", "...": "..." },
+    "subscriptionExecutor": { "status": "ok", "...": "..." },
+    "eventListener": { "status": "ok", "gapDetected": false, "...": "..." },
+    "network": { "status": "ok", "...": "..." }
+  }
+}
+```
+
+**`status` values:** `ok`, `degraded` (Soroban RPC down, executor degraded, or
+an event-listener cursor gap was detected and recovered from), or `unhealthy`
+(executor unhealthy, or a testnet reset was detected — see
+`docs/testnet-troubleshooting.md`).
+
+### GET /health/executor
+
+Subscription-charge executor status in isolation.
+
+**Auth Required:** No for the aggregate status; same `X-Health-Detail-Key`
+header as above for the balance/error detail.
+
+**Response (no/invalid key):**
+```json
+{ "status": "ok" }
+```
+
+**Response (valid key):**
+```json
+{
+  "status": "ok",
+  "timestamp": "2024-01-01T00:00:00.000Z",
+  "subscriptionExecutor": {
+    "status": "ok",
+    "lastRunAt": "2024-01-01T00:00:00.000Z",
+    "recentCharges": { "success": 10, "failure": 0 }
+  }
+}
+```
+
+**Notes:**
+- `subscriptionExecutor.status` of `disabled` is reported as `ok` here, for
+  backward compatibility with existing monitors.
 
 ---
 
@@ -1193,16 +1535,19 @@ Operational health check.
 
 Common error codes returned by the API:
 
-- `UNAUTHORIZED`: Authentication required or failed
-- `FORBIDDEN`: Insufficient permissions
-- `NOT_FOUND`: Resource not found
-- `CONFLICT`: Resource already exists or conflict with current state
-- `BAD_REQUEST`: Invalid request parameters
+- `UNAUTHORIZED`: Authentication required or failed (HTTP 401)
+- `FORBIDDEN`: Insufficient permissions (HTTP 403)
+- `NOT_FOUND`: Resource not found (HTTP 404)
+- `CONFLICT`: Resource already exists or conflict with current state (HTTP 409)
+- `BAD_REQUEST`: Invalid request parameters (HTTP 400)
+- `UNPROCESSABLE_ENTITY`: Request is well-formed but semantically invalid, e.g. fails a business-rule check the schema can't express (HTTP 422)
 - `VALIDATION_ERROR`: Malformed JSON body or failed schema validation
 - `PAYLOAD_TOO_LARGE`: JSON body exceeds the explicit 100kb limit (HTTP 413)
 - `UNSUPPORTED_CHARSET` / `UNSUPPORTED_ENCODING`: Body encoding is not accepted (HTTP 415)
-- `TOO_MANY_REQUESTS`: Rate limit exceeded
-- `INTERNAL_ERROR`: Server error
+- `TOO_MANY_REQUESTS`: Rate limit exceeded (HTTP 429)
+- `BAD_GATEWAY`: An upstream service (e.g. Soroban RPC) failed (HTTP 502)
+- `SERVICE_UNAVAILABLE`: Service temporarily unavailable, e.g. a webhook whose signing secret isn't configured (HTTP 503)
+- `INTERNAL_ERROR`: Server error (HTTP 500)
 
 Client-side body-parser errors (4xx) include `requestId` when available and are
 not reported to Sentry.
