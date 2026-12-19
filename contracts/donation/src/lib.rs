@@ -191,7 +191,7 @@ pub struct ThresholdChangedEvent {
     pub new_threshold: u32,
 }
 
-/// Emitted when the registry / donation-contract address is repointed.
+/// Emitted when this donation contract's configured creator registry changes.
 #[contractevent(topics = ["registry_chg"])]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RegistryChangedEvent {
@@ -724,7 +724,7 @@ impl DonationContract {
                 }
                 .publish(&env);
             }
-            AdminAction::SetDonationContract(target) => {
+            AdminAction::SetRegistry(target) | AdminAction::SetDonationContract(target) => {
                 let old: Option<Address> = env.storage().instance().get(&REGISTRY_KEY);
                 env.storage().instance().set(&REGISTRY_KEY, &target);
                 RegistryChangedEvent {
@@ -1073,6 +1073,7 @@ impl DonationContract {
             }
             AdminAction::SetExecutor(_)
             | AdminAction::SetDonationContract(_)
+            | AdminAction::SetRegistry(_)
             | AdminAction::Pause
             | AdminAction::Unpause
             | AdminAction::AddAllowedToken(_)
@@ -4370,7 +4371,7 @@ mod tests {
     }
 
     #[test]
-    fn test_set_donation_contract_action() {
+    fn test_set_registry_action() {
         let env = Env::default();
         env.mock_all_auths();
         let admin = Address::generate(&env);
@@ -4380,10 +4381,27 @@ mod tests {
         let new_registry = Address::generate(&env);
         let prop_id = client.propose_admin_action(
             &admin,
-            &AdminAction::SetDonationContract(new_registry.clone()),
+            &AdminAction::SetRegistry(new_registry.clone()),
         );
         client.execute_admin_action(&admin, &prop_id);
         assert!(client.get_proposal(&prop_id).unwrap().executed);
+    }
+
+    #[test]
+    fn test_legacy_set_donation_contract_action_remains_executable() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let admin = Address::generate(&env);
+        let admins = soroban_sdk::vec![&env, admin.clone()];
+        let (client, _) = deploy_pair(&env, admins, 1, 0);
+
+        let legacy_registry = Address::generate(&env);
+        let proposal_id = client.propose_admin_action(
+            &admin,
+            &AdminAction::SetDonationContract(legacy_registry),
+        );
+        client.execute_admin_action(&admin, &proposal_id);
+        assert!(client.get_proposal(&proposal_id).unwrap().executed);
     }
 
     #[test]

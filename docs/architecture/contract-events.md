@@ -432,7 +432,32 @@ case "sub_failed": {
 ```
 
 ### 3.5. Unreconciled Events: Creator Registration and Admin Governance/Guardrails
-`created`, the four admin-set/registry topics (`admin_added`, `admin_removed`, `threshold_chg`, `registry_chg`), the four proposal-lifecycle topics (`prop_created`, `prop_approved`, `prop_exec`, `prop_cancelled`), and the five guardrail-change topics (`allow_tok`, `min_don`, `max_don`, `pause_chg`, `exec_chg`) are emitted on-chain but have no corresponding `case` in `processEvent`'s `switch` — they fall through to `default` and are neither published on `eventBus` nor written to Postgres. There is no `AdminProposal` table in `schema.prisma`, so that state currently has no off-chain home to reconcile into; a creator's registration is instead captured by the backend's own `POST`-time username write, not by observing `created`.
+`created`, the five admin-set/registry topics (`admin_added`, `admin_removed`, `threshold_chg`, `registry_chg` on `donation`, `donation_chg` on `creator-registry`), the four proposal-lifecycle topics (`prop_created`, `prop_approved`, `prop_exec`, `prop_cancelled`), and the five guardrail-change topics (`allow_tok`, `min_don`, `max_don`, `pause_chg`, `exec_chg`) are emitted on-chain but have no corresponding `case` in `processEvent`'s `switch` — they fall through to `default` and are neither published on `eventBus` nor written to Postgres. There is no `AdminProposal` table in `schema.prisma`, so that state currently has no off-chain home to reconcile into; a creator's registration is instead captured by the backend's own `POST`-time username write, not by observing `created`.
 
 ### 3.6. Real-Time Dashboard Updates (SSE)
 All processed events are published onto `eventBus` and broadcast via Server-Sent Events at `GET /api/events` to any open creator dashboards or activity monitors.
+
+
+### 2.14. `RegistryChangedEvent`
+Emitted by the `donation` contract when its configured creator-registry address changes through `SetRegistry` (or a legacy stored `SetDonationContract` proposal).
+
+- **Topic Schema**: `["registry_chg", new_registry: Address]`
+- **Value Schema**:
+  ```rust
+  pub struct RegistryChangedEvent {
+      pub old_registry: Option<Address>,
+      pub new_registry: Address, // [topic]
+  }
+  ```
+
+### 2.15. `DonationContractChangedEvent`
+Emitted by `creator-registry` when the authorized donation-contract address changes through `SetDonationContract`.
+
+- **Topic Schema**: `["donation_chg", new_donation_contract: Address]`
+- **Value Schema**:
+  ```rust
+  pub struct DonationContractChangedEvent {
+      pub old_donation_contract: Option<Address>,
+      pub new_donation_contract: Address, // [topic]
+  }
+  ```

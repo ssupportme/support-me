@@ -24,7 +24,8 @@ Administrative actions are divided by contract support:
 - `AddAdmin(Address)`: Adds a new trusted address to the contract admin list. JSON: `{"AddAdmin": "<NEW_ADMIN_ADDRESS>"}`
 - `RemoveAdmin(Address)`: Revokes admin privileges from an address. JSON: `{"RemoveAdmin": "<ADMIN_ADDRESS>"}`
 - `SetThreshold(u32)`: Adjusts the signature threshold ($M$). JSON: `{"SetThreshold": 2}`
-- `SetDonationContract(Address)`: On `creator-registry`, updates the bound donation contract address. On `donation`, updates the bound creator registry address. JSON: `{"SetDonationContract": "<CONTRACT_ADDRESS>"}`
+- `SetDonationContract(Address)`: On `creator-registry` only, updates the authorized donation contract address. JSON: `{"SetDonationContract": "<DONATION_CONTRACT_ADDRESS>"}`
+- `SetRegistry(Address)`: On `donation` only, updates the creator-registry address used for donation recording. JSON: `{"SetRegistry": "<REGISTRY_CONTRACT_ADDRESS>"}`. The donation contract also accepts the legacy `SetDonationContract` variant when executing proposals stored before this naming correction.
 
 ### Donation-Contract-Only Actions
 The following actions are supported exclusively by the `donation` contract (and rejected with `UnsupportedAction` by `creator-registry`):

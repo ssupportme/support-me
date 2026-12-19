@@ -123,13 +123,13 @@ pub struct ThresholdChangedEvent {
     pub new_threshold: u32,
 }
 
-/// Emitted when the donation-contract address is repointed.
-#[contractevent(topics = ["registry_chg"])]
+/// Emitted when the authorized donation-contract address is repointed.
+#[contractevent(topics = ["donation_chg"])]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct RegistryChangedEvent {
-    pub old_registry: Option<Address>,
+pub struct DonationContractChangedEvent {
+    pub old_donation_contract: Option<Address>,
     #[topic]
-    pub new_registry: Address,
+    pub new_donation_contract: Address,
 }
 
 #[contractevent(topics = ["goal_upd"])]
@@ -502,9 +502,9 @@ impl CreatorRegistryContract {
             AdminAction::SetDonationContract(target) => {
                 let old: Option<Address> = env.storage().instance().get(&DONATION_KEY);
                 env.storage().instance().set(&DONATION_KEY, &target);
-                RegistryChangedEvent {
-                    old_registry: old,
-                    new_registry: target,
+                DonationContractChangedEvent {
+                    old_donation_contract: old,
+                    new_donation_contract: target,
                 }
                 .publish(&env);
             }
@@ -575,7 +575,8 @@ impl CreatorRegistryContract {
             // allowlist and donation-limit actions (#284) are donation
             // contract concepts with no equivalent here, same as pause and
             // the executor.
-            AdminAction::SetExecutor(_)
+            AdminAction::SetRegistry(_)
+            | AdminAction::SetExecutor(_)
             | AdminAction::Pause
             | AdminAction::Unpause
             | AdminAction::AddAllowedToken(_)
@@ -619,9 +620,9 @@ impl CreatorRegistryContract {
             env.storage()
                 .instance()
                 .set(&DONATION_KEY, &donation_contract);
-            RegistryChangedEvent {
-                old_registry: old,
-                new_registry: donation_contract,
+            DonationContractChangedEvent {
+                old_donation_contract: old,
+                new_donation_contract: donation_contract,
             }
             .publish(&env);
         } else {
@@ -871,7 +872,8 @@ impl CreatorRegistryContract {
             | AdminAction::AddAllowedToken(_)
             | AdminAction::RemoveAllowedToken(_)
             | AdminAction::SetMinDonation(_)
-            | AdminAction::SetMaxDonation(_) => false,
+            | AdminAction::SetMaxDonation(_)
+            | AdminAction::SetRegistry(_) => false,
         }
     }
 
@@ -1110,6 +1112,7 @@ mod tests {
         assert!(prop_after.executed);
 
         // The new donation contract is now the only authorized recorder.
+        assert_eq!(reg_events_by_topic(&env, "donation_chg"), 1);
         client.record_donation(&new_donation, &Address::generate(&env), &10);
     }
 
@@ -1123,6 +1126,7 @@ mod tests {
             AdminAction::Pause,
             AdminAction::Unpause,
             AdminAction::SetExecutor(Address::generate(&env)),
+            AdminAction::SetRegistry(Address::generate(&env)),
         ] {
             assert_eq!(
                 client.try_propose_admin_action(&admin, &action),
@@ -2272,6 +2276,6 @@ mod tests {
         let (client, _admin, _old_donation) = setup(&env);
         let new_donation = Address::generate(&env);
         client.set_donation_contract(&new_donation);
-        assert_eq!(reg_events_by_topic(&env, "registry_chg"), 1);
+        assert_eq!(reg_events_by_topic(&env, "donation_chg"), 1);
     }
 }
