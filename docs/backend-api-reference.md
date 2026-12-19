@@ -1211,14 +1211,26 @@ not reported to Sentry.
 
 ## Rate Limiting
 
-Some endpoints are rate-limited to prevent abuse:
-- `/api/auth/magic-link`: Rate-limited to prevent email enumeration
-- Admin endpoints: Additional rate limiting for privileged operations
+In-process rate limiters (`backend/src/middleware/rateLimit.ts`) protect public
+auth, donation, and account-export endpoints. Exceeding a limit returns HTTP
+`429 Too Many Requests` (`TOO_MANY_REQUESTS`) with a `Retry-After` header (in
+seconds). Responses do **not** emit `X-RateLimit-*` headers, and admin routes
+do not apply a dedicated rate limiter.
 
-Rate limit headers are included in responses:
-- `X-RateLimit-Limit`: Request limit per window
-- `X-RateLimit-Remaining`: Remaining requests in current window
-- `X-RateLimit-Reset`: Unix timestamp when window resets
+Configured limiters (`getRateLimitConfig()` in `backend/src/config.ts`, plus
+route-level limits in `backend/src/routes/account.ts`):
+
+| Endpoint / Group | Per-IP Default | Per-Account / Key Default | Window Default | Env Variables |
+|---|---|---|---|---|
+| Wallet challenge (`/api/auth/challenge`) | 30 | 5 (`walletAddress`) | 60,000 ms (1 min) | `AUTH_RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_IP_MAX`, `AUTH_CHALLENGE_RATE_LIMIT_ACCOUNT_MAX` |
+| Wallet verify (`/api/auth/verify`) | 30 | 10 (`walletAddress`) | 60,000 ms (1 min) | `AUTH_RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_IP_MAX`, `AUTH_VERIFY_RATE_LIMIT_ACCOUNT_MAX` |
+| Twitter OAuth (`/api/auth/twitter/start`, `/callback`) | 30 | — | 60,000 ms (1 min) | `AUTH_RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_IP_MAX` |
+| Magic link (`/api/auth/magic-link`) | 30 | 5 (email) | 900,000 ms (15 min) | `MAGIC_LINK_RATE_LIMIT_WINDOW_MS`, `MAGIC_LINK_RATE_LIMIT_IP_MAX`, `MAGIC_LINK_RATE_LIMIT_ACCOUNT_MAX` |
+| Donation creation (`POST /api/donations`) | 60 | 20 (`senderAddress`) | 60,000 ms (1 min) | `DONATION_RATE_LIMIT_WINDOW_MS`, `DONATION_RATE_LIMIT_IP_MAX`, `DONATION_RATE_LIMIT_ACCOUNT_MAX` |
+| Account export (`GET /api/account/export`) | — | 5 (authenticated user) | 3,600,000 ms (1 h) | Fixed in `backend/src/routes/account.ts` |
+| Health config (`getRateLimitConfig().health`) | 60 | — | 60,000 ms (1 min) | `HEALTH_RATE_LIMIT_WINDOW_MS`, `HEALTH_RATE_LIMIT_IP_MAX` |
+
+Behind a reverse proxy, set `TRUST_PROXY` so `req.ip` reflects the client IP.
 
 ---
 
