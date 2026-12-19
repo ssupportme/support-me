@@ -90,7 +90,19 @@ export async function sendEmail(message: EmailMessage): Promise<void> {
 
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
-    log("info", "email not sent: RESEND_API_KEY unset", { to: recipient, subject: message.subject });
+    // Outside production this is the only way to complete a magic-link (or
+    // any emailed-token) flow locally: there's no provider to deliver the
+    // link, so print it. In production, logging a recipient's body/link
+    // would leak PII and sign-in tokens into logs, so we only log metadata.
+    if (process.env.NODE_ENV === "production") {
+      log("info", "email not sent: RESEND_API_KEY unset", { to: recipient, subject: message.subject });
+    } else {
+      log("info", "email not sent: RESEND_API_KEY unset", {
+        to: recipient,
+        subject: message.subject,
+        text: message.text,
+      });
+    }
     return;
   }
 

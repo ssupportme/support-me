@@ -191,4 +191,36 @@ describe("sendEmail", () => {
     expect(global.fetch).not.toHaveBeenCalled();
     expect(mockedPrisma.emailEvent.create).not.toHaveBeenCalled();
   });
+
+  describe("outside production, with RESEND_API_KEY unset (#686)", () => {
+    const originalNodeEnv = process.env.NODE_ENV;
+
+    afterEach(() => {
+      process.env.NODE_ENV = originalNodeEnv;
+    });
+
+    it("includes the message body (e.g. the magic-link URL) in the log line", async () => {
+      process.env.NODE_ENV = "development";
+      delete process.env.RESEND_API_KEY;
+      const writeSpy = jest.spyOn(process.stdout, "write").mockImplementation(() => true);
+
+      await sendEmail(message);
+
+      const logged = writeSpy.mock.calls.map((call) => String(call[0])).join("\n");
+      expect(logged).toContain(message.text);
+      writeSpy.mockRestore();
+    });
+
+    it("does not log the message body when NODE_ENV is production", async () => {
+      process.env.NODE_ENV = "production";
+      delete process.env.RESEND_API_KEY;
+      const writeSpy = jest.spyOn(process.stdout, "write").mockImplementation(() => true);
+
+      await sendEmail(message);
+
+      const logged = writeSpy.mock.calls.map((call) => String(call[0])).join("\n");
+      expect(logged).not.toContain(message.text);
+      writeSpy.mockRestore();
+    });
+  });
 });

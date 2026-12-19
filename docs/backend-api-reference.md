@@ -607,7 +607,15 @@ it rather than recording an unverifiable donation (issue #258).
 
 List subscriptions with filtering.
 
-**Auth Required:** No
+**Auth Required:** Yes. Ownership is enforced:
+- With no `supporterAddress` and no `creatorUsername`, results are scoped to
+  the caller's own subscriptions (as supporter).
+- With `supporterAddress` equal to the caller's own wallet, same as above.
+- With `supporterAddress` set to someone else's wallet, the request is only
+  allowed if `creatorUsername` names a creator the caller owns (`403`
+  otherwise) — a creator viewing their own subscribers.
+- With only `creatorUsername` set (no `supporterAddress`), the caller must be
+  that creator (`403` otherwise).
 
 **Query Parameters:**
 - `creatorUsername` (optional): Filter by creator username
@@ -620,7 +628,7 @@ List subscriptions with filtering.
     "id": 1,
     "creatorId": 1,
     "supporterAddress": "G...",
-    "token": "CD6T563YCSYQHDMXC7VCFTKMWMXWHFHAU4NO7EAMFK57QLFI7SSXICYY",
+    "token": "USDC",
     "amount": 5.0,
     "intervalSecs": 604800,
     "onChainId": 1,
@@ -630,6 +638,9 @@ List subscriptions with filtering.
     "lastChargeTxHash": null,
     "lastChargedAt": null,
     "lastError": null,
+    "failureCount": 0,
+    "failureNotifiedAt": null,
+    "claimedAt": null,
     "createdAt": "2024-01-01T00:00:00.000Z",
     "updatedAt": "2024-01-01T00:00:00.000Z",
     "creator": {
@@ -647,14 +658,15 @@ List subscriptions with filtering.
 
 Record a subscription started on-chain.
 
-**Auth Required:** Yes
+**Auth Required:** Yes — the caller may only report a subscription under
+their own wallet address as `supporterAddress` (`403` otherwise).
 
 **Request Body:**
 ```json
 {
   "creatorUsername": "creatorname",
   "supporterAddress": "G...",
-  "token": "CD6T563YCSYQHDMXC7VCFTKMWMXWHFHAU4NO7EAMFK57QLFI7SSXICYY",
+  "token": "USDC",
   "amount": 5.0,
   "intervalSecs": 604800,
   "onChainId": 1,
@@ -662,13 +674,15 @@ Record a subscription started on-chain.
 }
 ```
 
+`token` must be one of `XLM`, `USDC`, or `USDT` — not a contract address.
+
 **Response:**
 ```json
 {
   "id": 1,
   "creatorId": 1,
   "supporterAddress": "G...",
-  "token": "CD6T563YCSYQHDMXC7VCFTKMWMXWHFHAU4NO7EAMFK57QLFI7SSXICYY",
+  "token": "USDC",
   "amount": 5.0,
   "intervalSecs": 604800,
   "onChainId": 1,
@@ -678,6 +692,9 @@ Record a subscription started on-chain.
   "lastChargeTxHash": null,
   "lastChargedAt": null,
   "lastError": null,
+  "failureCount": 0,
+  "failureNotifiedAt": null,
+  "claimedAt": null,
   "createdAt": "2024-01-01T00:00:00.000Z",
   "updatedAt": "2024-01-01T00:00:00.000Z"
 }
@@ -877,10 +894,12 @@ Update a goal.
 
 List withdrawals with filtering.
 
-**Auth Required:** No
+**Auth Required:** Yes — always scoped to the authenticated caller's own
+creator profile. `creatorUsername` only narrows further within that scope; it
+cannot be used to view another creator's withdrawals.
 
 **Query Parameters:**
-- `creatorUsername` (optional): Filter by creator username
+- `creatorUsername` (optional): Filter by creator username (must be the caller's own)
 
 **Response:**
 ```json
@@ -891,10 +910,11 @@ List withdrawals with filtering.
     "amountIn": 100.0,
     "amountOut": 95.0,
     "fee": 5.0,
-    "currency": "XLM",
+    "currency": "USDC",
     "anchorTxId": "anchor-tx-123",
     "stellarTxId": "stellar-tx-456",
-    "status": "completed",
+    "status": "pending_anchor",
+    "verified": false,
     "createdAt": "2024-01-01T00:00:00.000Z"
   }
 ]
@@ -906,7 +926,8 @@ List withdrawals with filtering.
 
 Record a withdrawal after cash-out via anchor.
 
-**Auth Required:** Yes
+**Auth Required:** Yes — only the owner of the creator profile named by
+`creatorUsername` may record a withdrawal for it (`403` otherwise).
 
 **Request Body:**
 ```json
@@ -915,12 +936,18 @@ Record a withdrawal after cash-out via anchor.
   "amountIn": 100.0,
   "amountOut": 95.0,
   "fee": 5.0,
-  "currency": "XLM",
+  "currency": "USDC",
   "anchorTxId": "anchor-tx-123",
   "stellarTxId": "stellar-tx-456",
   "status": "completed"
 }
 ```
+
+`currency` defaults to `"USDC"` if omitted. `status` accepts any SEP-24
+withdraw transaction status (`incomplete`, `pending_user_transfer_start`,
+`pending_anchor`, `pending_stellar`, `pending_external`, `completed`,
+`refunded`, `expired`, `no_market`, `too_small`, `too_large`, `error`) and
+defaults to `"completed"` if omitted — but see the response note below.
 
 **Response:**
 ```json
@@ -930,17 +957,25 @@ Record a withdrawal after cash-out via anchor.
   "amountIn": 100.0,
   "amountOut": 95.0,
   "fee": 5.0,
-  "currency": "XLM",
+  "currency": "USDC",
   "anchorTxId": "anchor-tx-123",
   "stellarTxId": "stellar-tx-456",
-  "status": "completed",
+  "status": "pending_anchor",
+  "verified": false,
   "createdAt": "2024-01-01T00:00:00.000Z"
 }
 ```
 
 **Notes:**
 - Idempotent on `anchorTxId`
-- Only the creator can record withdrawals for their profile
+- Only the owner of the creator profile can record withdrawals for it; `GET`
+  is likewise always scoped to the caller's own profile
+- A withdrawal is always stored `verified: false` — self-reported withdrawals
+  are never trusted as real until an independent anchor/Horizon verification
+  path exists
+- A client-reported `status: "completed"` is rewritten to `"pending_anchor"`
+  on write, since nothing here has confirmed the cash-out actually completed;
+  every other status is stored as reported
 - Used after SEP-24 cash-out completion
 
 ---
@@ -1211,14 +1246,29 @@ not reported to Sentry.
 
 ## Rate Limiting
 
-Some endpoints are rate-limited to prevent abuse:
-- `/api/auth/magic-link`: Rate-limited to prevent email enumeration
-- Admin endpoints: Additional rate limiting for privileged operations
+Several endpoints are rate-limited to prevent abuse, each with its own per-IP
+and (where relevant) per-account budget. All limits are in-memory and
+per-process, and each is independently configurable via environment
+variables (see `getRateLimitConfig()` in `backend/src/config.ts`); the
+defaults below apply unless overridden.
 
-Rate limit headers are included in responses:
-- `X-RateLimit-Limit`: Request limit per window
-- `X-RateLimit-Remaining`: Remaining requests in current window
-- `X-RateLimit-Reset`: Unix timestamp when window resets
+| Endpoint(s) | Per-IP max | Per-account max | Window | Env override prefix |
+| --- | --- | --- | --- | --- |
+| `POST /api/auth/challenge` | 30 | 5 (per wallet) | 60s | `AUTH_RATE_LIMIT_*`, `AUTH_CHALLENGE_RATE_LIMIT_ACCOUNT_MAX` |
+| `POST /api/auth/verify` | 30 | 10 (per wallet) | 60s | `AUTH_RATE_LIMIT_*`, `AUTH_VERIFY_RATE_LIMIT_ACCOUNT_MAX` |
+| `GET /api/auth/twitter`, `GET /api/auth/twitter/callback` | 30 each | — | 60s | `AUTH_RATE_LIMIT_*` |
+| `POST /api/auth/magic-link` | 30 | 5 (per email) | 15 min | `MAGIC_LINK_RATE_LIMIT_*` |
+| `POST /api/donations` | 60 | 20 (per sender wallet) | 60s | `DONATION_RATE_LIMIT_*` |
+| `GET /health`, `/health/live`, `/health/executor` | 60 | — | 60s | `HEALTH_RATE_LIMIT_*` |
+| `POST /api/account/export` | — | 5 (per authenticated user) | 60 min | not configurable via env |
+
+Admin endpoints (`/api/admin/*`) have no rate limiting beyond the global body
+and auth checks; the admin allowlist, not a limiter, is what restricts them.
+
+A request over its limit gets `429 TOO_MANY_REQUESTS` with a `Retry-After`
+header (seconds until the window clears) and a message naming the wait. There
+are no `X-RateLimit-*` headers — the only rate-limit signal is the
+`Retry-After` header on a `429`.
 
 ---
 
