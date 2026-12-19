@@ -35,14 +35,16 @@ export function normalizeRecipient(address: string): string {
  * window. Checked before every send so a caller retrying on a schedule (e.g.
  * the subscription executor's tick) doesn't keep hammering a dead address.
  *
- * The recipient comparison is case-insensitive as well as normalized, so
- * rows written before normalization existed (or by a path that skipped it)
- * still suppress the address regardless of the casing they were stored with.
+ * Uses plain equality on the normalized recipient so Postgres can use the
+ * `(recipient, createdAt)` btree index instead of a sequential scan caused by
+ * `LOWER()`/`ILIKE` (#672). All writers normalize via `normalizeRecipient`,
+ * and pre-normalization rows are backfilled by migration
+ * `20261219000100_normalize_email_event_recipients`.
  */
 async function isSuppressed(to: string): Promise<boolean> {
   const recentBadEvent = await prisma.emailEvent.findFirst({
     where: {
-      recipient: { equals: normalizeRecipient(to), mode: "insensitive" },
+      recipient: normalizeRecipient(to),
       type: { in: ["BOUNCED", "COMPLAINED"] },
       createdAt: { gte: new Date(Date.now() - SUPPRESSION_WINDOW_MS) },
     },
