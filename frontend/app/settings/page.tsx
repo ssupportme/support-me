@@ -46,10 +46,17 @@ interface GoalDraft {
 
 const GOAL_CURRENCIES = ['XLM', 'USDC', 'USDT'];
 
+// Stellar amounts have 7 decimal places (stroop precision); this also
+// rejects hex ("0x10") and exponent ("1e3") notation that `Number()` would
+// silently accept (#710).
+const STRICT_DECIMAL_AMOUNT = /^\d+(\.\d{1,7})?$/;
+
 // Shared by the create and edit forms so both reject the same input.
-const parseGoalTarget = (value: string): number | null => {
-  const target = Number(value);
-  return value.trim() && Number.isFinite(target) && target > 0 ? target : null;
+export const parseGoalTarget = (value: string): number | null => {
+  const trimmed = value.trim();
+  if (!STRICT_DECIMAL_AMOUNT.test(trimmed)) return null;
+  const target = Number(trimmed);
+  return Number.isFinite(target) && target > 0 ? target : null;
 };
 
 export default function SettingsPage() {
