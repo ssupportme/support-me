@@ -12,7 +12,7 @@ services:
   # SEP server + platform API + event processor + stellar observer.
   platform:
     platform: linux/amd64
-    image: stellar/anchor-platform:4.6.0
+    image: stellar/anchor-platform:5.0.1
     command: --sep-server --platform-server --event-processor --stellar-observer
     volumes:
       - ./config:/config
@@ -32,7 +32,7 @@ services:
   # Reference anchor backend (KYC form + JSON-RPC status updates + settlement).
   reference-server:
     platform: linux/amd64
-    image: stellar/anchor-platform:4.6.0
+    image: stellar/anchor-platform:5.0.1
     command: "--kotlin-reference-server"
     volumes:
       - ./config:/config
