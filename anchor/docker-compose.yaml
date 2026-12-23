@@ -83,7 +83,7 @@ services:
 
   # Platform database.
   db:
-    image: postgres:15.2-alpine
+    image: postgres:19.0-alpine
     ports:
       - "5432:5432"
     environment:
@@ -92,7 +92,7 @@ services:
 
   # Reference server database (separate port so both can run locally).
   reference-db:
-    image: postgres:15.2-alpine
+    image: postgres:19.0-alpine
     ports:
       - "5433:5433"
     environment:
